@@ -1,0 +1,55 @@
+name: Build VitreuxPopupOpaque
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装工具链
+        run: |
+          brew install ldid dpkg xz
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
+
+      - name: 准备 Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          # 只取 16.5 这一个 SDK，避免整仓几百 MB
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/theos-sdks
+          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$HOME/theos/sdks"
+          cp -R /tmp/theos-sdks/iPhoneOS16.5.sdk "$HOME/theos/sdks/"
+          ls "$HOME/theos/sdks"
+
+      - name: 编译打包
+        run: |
+          make clean || true
+          make package FINALPACKAGE=1
+
+      - name: 规范签名（SHA256 ad-hoc）
+        run: |
+          DYLIB=.theos/_/Library/MobileSubstrate/DynamicLibraries/VitreuxPopupOpaque.dylib
+          # Theos 的 ldid -S 出的是 SHA1，identifier 还会带 .unsigned 后缀
+          # 换成 Apple codesign 的 ad-hoc SHA256，identifier 回归 VitreuxPopupOpaque.dylib
+          codesign -f -s - --digest-algorithm sha256 -i VitreuxPopupOpaque.dylib "$DYLIB"
+          codesign -dv --verbose=2 "$DYLIB" 2>&1 | head -12
+
+      - name: 用 xz -9 重新压缩
+        run: |
+          DEB=$(ls packages/*.deb | head -1)
+          # --root-owner-group：包内文件记成 root:root，而不是 runner:staff
+          dpkg-deb --root-owner-group -Zxz -z9 -b .theos/_ "${DEB%.deb}-xz.deb"
+          rm -f "$DEB"
+          dpkg-deb -c "${DEB%.deb}-xz.deb"
+          ls -la packages/
+
+      - name: 取出产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: VitreuxPopupOpaque-deb
+          path: packages/*.deb

@@ -1,0 +1,10 @@
+Package: com.sini.vitreuxpopupopaque
+Name: 锁屏弹窗恢复实心
+Architecture: iphoneos-arm64e
+Version: 0.0.8
+Section: Tweaks
+Depends: firmware (>= 15.0)
+Maintainer: 一个人的冬季
+Description: 让锁屏弹出的电源选项窗口背景变回不透明的深灰色。
+ 只管这个弹窗，不会改动手电、相机按钮和底部电池条；
+ 弹窗关掉后后台自动停止检查，不额外占用资源。
