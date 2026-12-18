@@ -12,25 +12,37 @@
 #import <objc/runtime.h>
 #include <CoreFoundation/CoreFoundation.h>
 
+// 目标弹窗 rootVC 类指针。首次用到时解析并缓存；类若在进程启动后才加载，解析前为 NULL，
+// 后续调用会继续重试，直到拿到指针，热路径走指针比较，避免沿继承链反复分配
+// NSStringFromClass 做字符串比较。
+static Class g_popupRootClass = NULL;
+
+static Class PopupRootClass(void) {
+    if (!g_popupRootClass) g_popupRootClass = objc_getClass("CSQuickWindowRootVC");
+    return g_popupRootClass;
+}
+
 static BOOL EffectsOn(void) {
     @try {
         CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("quickActionEffects"),
-                                                         CFSTR("com.mtac.vitreux"));
-        BOOL on = (v != NULL) && CFBooleanGetValue((CFBooleanRef)v);
-        if (v) CFRelease(v);
+                                                       CFSTR("com.mtac.vitreux"));
+        if (!v) return NO;
+        BOOL on = (CFGetTypeID(v) == CFBooleanGetTypeID()) && CFBooleanGetValue((CFBooleanRef)v);
+        CFRelease(v);
         return on;
-    } @catch (id e) { return NO; }
+    } @catch (id) { return NO; }
 }
 
 static BOOL IsPopupRoot(UIViewController *rvc) {
-    if (!rvc) return NO;
+    Class target = PopupRootClass();
+    if (!rvc || !target) return NO;
     @try {
         Class c = [rvc class];
         while (c) {
-            if ([NSStringFromClass(c) isEqualToString:@"CSQuickWindowRootVC"]) return YES;
+            if (c == target) return YES;
             c = class_getSuperclass(c);
         }
-    } @catch (id e) {}
+    } @catch (id) {}
     return NO;
 }
 
@@ -47,7 +59,7 @@ static void FixPopupTree(UIView *v) {
             return;
         }
         for (UIView *s in v.subviews) FixPopupTree(s);
-    } @catch (id e) {}
+    } @catch (id) {}
 }
 
 static void ScanPopups(void);
@@ -61,7 +73,7 @@ static NSArray<UIWindow *> *AllWindows(void) {
             }
         }
         [a addObjectsFromArray:[UIApplication sharedApplication].windows];
-    } @catch (id e) {}
+    } @catch (id) {}
     return a;
 }
 
@@ -89,19 +101,22 @@ static void ScanPopups(void) {
             }
         }
         if (found) EnsureTimer(); else StopTimer();
-    } @catch (id e) { StopTimer(); }
+    } @catch (id) { StopTimer(); }
 }
 
 static IMP g_o_didMove = NULL;
 
 static void H_didMove(id self, SEL _cmd) {
     @try {
-        UIWindow *w = [self window];
-        if (w && IsPopupRoot(w.rootViewController)) {
-            FixPopupTree(w);
-            EnsureTimer();
+        // 生效闸与定时器扫描保持一致：关闭态本体本就实心，挂载瞬间也不介入。
+        if (EffectsOn()) {
+            UIWindow *w = [self window];
+            if (w && IsPopupRoot(w.rootViewController)) {
+                FixPopupTree(w);
+                EnsureTimer();
+            }
         }
-    } @catch (id e) {}
+    } @catch (id) {}
     if (g_o_didMove) ((void (*)(id, SEL))g_o_didMove)(self, _cmd);
 }
 
@@ -116,7 +131,7 @@ __attribute__((constructor)) static void PopupOpaqueInit(void) {
                                         (IMP)H_didMove, method_getTypeEncoding(m));
                 }
                 ScanPopups();
-            } @catch (id e) { StopTimer(); }
+            } @catch (id) { StopTimer(); }
         });
-    } @catch (id e) {}
+    } @catch (id) {}
 }

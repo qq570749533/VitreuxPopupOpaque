@@ -1,7 +1,7 @@
 Package: com.sini.vitreuxpopupopaque
 Name: 锁屏弹窗恢复实心
 Architecture: iphoneos-arm64e
-Version: 0.0.8
+Version: 0.0.9
 Section: Tweaks
 Depends: firmware (>= 15.0)
 Maintainer: 一个人的冬季
