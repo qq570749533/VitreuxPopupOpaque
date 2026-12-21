@@ -4,7 +4,7 @@
 //         手电/相机按钮与底部电池长条完全不碰。
 // 修复对象：弹窗树内裸 UIVisualEffectView（effect == nil）本体，alpha / opacity 低于 1
 //           拉回 1.0；命中即返回，不递归其子层；不填纯色、不改背景色 / 圆角 / 材质。
-// 触发：    didMoveToWindow 挂载瞬间即时纠正；兜底定时器仅在弹窗存在时运行，弹窗消失即停。
+// 触发：    didMoveToWindow 挂载瞬间即时纠正；兜底为三拍有限 dispatch_after 重试，不挂常驻轮询。
 // 生效闸：  仅 quickActionEffects 开启时介入；关闭态本体本就实心，不处理。
 // 非 ARC，纯 ObjC runtime，不链 Substrate；thin arm64e。
 
