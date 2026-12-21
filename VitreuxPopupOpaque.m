@@ -138,10 +138,11 @@ __attribute__((constructor)) static void PopupOpaqueInit(void) {
     @try {
         dispatch_async(dispatch_get_main_queue(), ^{
             @try {
-                Method m = class_getInstanceMethod(objc_getClass("UIView"), @selector(didMoveToWindow));
+                Class viewCls = objc_getClass("UIView");
+                Method m = class_getInstanceMethod(viewCls, @selector(didMoveToWindow));
                 if (m) {
                     g_o_didMove = method_getImplementation(m);
-                    class_replaceMethod(objc_getClass("UIView"), @selector(didMoveToWindow),
+                    class_replaceMethod(viewCls, @selector(didMoveToWindow),
                                         (IMP)H_didMove, method_getTypeEncoding(m));
                 }
                 ScanPopups();
