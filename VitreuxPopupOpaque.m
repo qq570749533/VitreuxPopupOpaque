@@ -91,44 +91,25 @@ static NSArray<UIWindow *> *AllWindows(void) {
     return a;
 }
 
-static NSTimer *g_timer = nil;
-
-static void StopTimer(void) {
-    if (g_timer) { [g_timer invalidate]; g_timer = nil; }
-}
-
-static void EnsureTimer(void) {
-    if (g_timer) return;
-    g_timer = [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) {
-        ScanPopups();
-    }];
-}
-
+// 一次性兜底扫描：didMoveToWindow 事件 hook 已在弹窗进层级时即时纠正；此处仅覆盖
+// 弹窗根控制器晚加载，三拍有限重试，不挂常驻轮询。
 static void ScanPopups(void) {
-    if (!EffectsOn()) { StopTimer(); return; }
+    if (!EffectsOn()) return;
     @try {
-        BOOL found = NO;
         for (UIWindow *w in AllWindows()) {
-            if (w && IsPopupRoot(w.rootViewController)) {
-                FixPopupTree(w);
-                found = YES;
-            }
+            if (w && IsPopupRoot(w.rootViewController)) FixPopupTree(w);
         }
-        if (found) EnsureTimer(); else StopTimer();
-    } @catch (id) { StopTimer(); }
+    } @catch (id) {}
 }
 
 static IMP g_o_didMove = NULL;
 
 static void H_didMove(id self, SEL _cmd) {
     @try {
-        // 生效闸与定时器扫描保持一致：关闭态本体本就实心，挂载瞬间也不介入。
+        // 生效闸与兜底扫描保持一致：关闭态本体本就实心，挂载瞬间也不介入。
         if (EffectsOn()) {
             UIWindow *w = [self window];
-            if (w && IsPopupRoot(w.rootViewController)) {
-                FixPopupTree(w);
-                EnsureTimer();
-            }
+            if (w && IsPopupRoot(w.rootViewController)) FixPopupTree(w);
         }
     } @catch (id) {}
     if (g_o_didMove) ((void (*)(id, SEL))g_o_didMove)(self, _cmd);
@@ -146,7 +127,11 @@ __attribute__((constructor)) static void PopupOpaqueInit(void) {
                                         (IMP)H_didMove, method_getTypeEncoding(m));
                 }
                 ScanPopups();
-            } @catch (id) { StopTimer(); }
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ ScanPopups(); });
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ ScanPopups(); });
+            } @catch (id) {}
         });
     } @catch (id) {}
 }
