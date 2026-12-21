@@ -22,14 +22,23 @@ static Class PopupRootClass(void) {
     return g_popupRootClass;
 }
 
+// 偏好值短时缓存：didMoveToWindow 这类高频回调不每帧重读 CFPreferences；
+// 开关切换后最多 0.5s 生效。
+static BOOL gEffectsCached = NO;
+static CFAbsoluteTime gEffectsAt = 0;
 static BOOL EffectsOn(void) {
     @try {
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (now - gEffectsAt < 0.5) return gEffectsCached;
         CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("quickActionEffects"),
                                                        CFSTR("com.mtac.vitreux"));
-        if (!v) return NO;
-        BOOL on = (CFGetTypeID(v) == CFBooleanGetTypeID()) && CFBooleanGetValue((CFBooleanRef)v);
-        CFRelease(v);
-        return on;
+        gEffectsCached = NO;
+        if (v && CFGetTypeID(v) == CFBooleanGetTypeID()) {
+            gEffectsCached = CFBooleanGetValue((CFBooleanRef)v);
+        }
+        if (v) CFRelease(v);
+        gEffectsAt = now;
+        return gEffectsCached;
     } @catch (id) { return NO; }
 }
 
@@ -66,13 +75,18 @@ static void ScanPopups(void);
 
 static NSArray<UIWindow *> *AllWindows(void) {
     NSMutableArray *a = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
     @try {
         for (id scene in [UIApplication sharedApplication].connectedScenes) {
             if ([scene respondsToSelector:@selector(windows)]) {
-                for (UIWindow *w in [scene performSelector:@selector(windows)]) [a addObject:w];
+                for (UIWindow *w in [scene performSelector:@selector(windows)]) {
+                    if (w && ![seen containsObject:w]) { [seen addObject:w]; [a addObject:w]; }
+                }
             }
         }
-        [a addObjectsFromArray:[UIApplication sharedApplication].windows];
+        for (UIWindow *w in [UIApplication sharedApplication].windows) {
+            if (w && ![seen containsObject:w]) { [seen addObject:w]; [a addObject:w]; }
+        }
     } @catch (id) {}
     return a;
 }
