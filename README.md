@@ -1,6 +1,6 @@
 # VitreuxPopupOpaque（锁屏弹窗恢复实心）
 
-让锁屏弹出的电源选项窗口背景变回不透明的深灰色。只处理电源弹窗，不碰手电 / 相机按钮与底部电池长条；弹窗关掉后兜底定时器自动停止，不额外占用资源。
+让锁屏弹出的电源选项窗口背景变回不透明的深灰色。只处理电源弹窗，不碰手电 / 相机按钮与底部电池长条；兜底扫描有限次后自动停止，不常驻轮询、不额外占用资源。
 
 - Bundle ID：`com.sini.vitreuxpopupopaque`
 - 目标进程：`SpringBoard`（`com.apple.springboard`）
@@ -11,7 +11,7 @@
 
 ```
 VitreuxPopupOpaque-git/
-├── Makefile                       # Theos 构建配置（ARCHS=arm64e, FINALPACKAGE=1）
+├── Makefile                       # Theos 构建配置（ARCHS=arm64e；FINALPACKAGE 由 CI 命令行传入）
 ├── VitreuxPopupOpaque.m           # 全部挂钩与恢复逻辑
 ├── VitreuxPopupOpaque.plist       # Filter：仅注入 SpringBoard
 ├── control                        # 包元数据（名称 / 版本 / 依赖 / 描述）
@@ -24,7 +24,7 @@ VitreuxPopupOpaque-git/
 1. `constructor` 在主线程异步初始化，挂钩 `UIView -didMoveToWindow`，并跑一次兜底扫描。
 2. `IsPopupRoot:` 沿继承链判断窗口 `rootViewController` 是否为 `CSQuickWindowRootVC`，只对该弹窗 window 介入。
 3. `FixPopupTree:` 遍历弹窗视图树，遇到裸 `UIVisualEffectView`（`effect == nil`）且 `alpha` / `layer.opacity` 低于 1 时拉回 1.0；命中即返回，不递归其子层，不填纯色、不改背景色 / 圆角 / 材质。
-4. `ScanPopups` 先读 `quickActionEffects` 偏好（`com.mtac.vitreux`），关闭态直接停表；弹窗存在时保持 2s 低频兜底定时器，弹窗消失即 `invalidate`。
+4. `ScanPopups` 先读 `quickActionEffects` 偏好（`com.mtac.vitreux`），关闭态直接跳过；除挂载瞬间的即时纠正外，仅在 0.6s、1.6s 各补一次有限兜底扫描，无常驻定时器、无轮询。
 
 ## 编译
 
