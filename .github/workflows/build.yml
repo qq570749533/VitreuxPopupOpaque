@@ -4,48 +4,55 @@ on:
   push:
   workflow_dispatch:
 
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+  THEOS: ${{ github.workspace }}/theos
+
 jobs:
   build:
-    runs-on: macos-latest
+    name: Build (intel 免 brew)
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
-      - name: 安装工具链
+      - name: Setup Environment
         run: |
-          brew install ldid dpkg xz
-          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
-          echo "$HOME/theos/bin" >> $GITHUB_PATH
+          echo "$THEOS/bin" >> "$GITHUB_PATH"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "THEOS_IGNORE_PARALLEL_BUILDING_NOTICE=yes" >> "$HOME/.theosrc"
 
-      - name: 准备 Theos
+      - name: Checkout Theos
+        uses: actions/checkout@v4
+        with:
+          repository: theos/theos
+          path: theos
+          submodules: recursive
+
+      - name: Install iOS SDK (iPhoneOS 16.5)
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          # 只取 16.5 这一个 SDK，避免整仓几百 MB
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/theos-sdks
-          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS16.5.sdk
-          mkdir -p "$HOME/theos/sdks"
-          cp -R /tmp/theos-sdks/iPhoneOS16.5.sdk "$HOME/theos/sdks/"
-          ls "$HOME/theos/sdks"
+          set -euo pipefail
+          mkdir -p "$THEOS/sdks"
+          if [ -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]; then
+            echo "iPhoneOS16.5.sdk already present"
+            exit 0
+          fi
+          SDK_STAGE="$(mktemp -d)"
+          trap 'rm -rf "$SDK_STAGE"' EXIT
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$SDK_STAGE/sdks"
+          git -C "$SDK_STAGE/sdks" sparse-checkout set iPhoneOS16.5.sdk
+          cp -R "$SDK_STAGE/sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
+          ls -1 "$THEOS/sdks"
 
       - name: 编译打包
         run: |
-          make clean || true
-          make package FINALPACKAGE=1
-
-      - name: 规范签名（SHA256 ad-hoc）
-        run: |
-          DYLIB=.theos/_/Library/MobileSubstrate/DynamicLibraries/VitreuxPopupOpaque.dylib
-          # Theos 的 ldid -S 出的是 SHA1，identifier 还会带 .unsigned 后缀
-          # 换成 Apple codesign 的 ad-hoc SHA256，identifier 回归 VitreuxPopupOpaque.dylib
-          codesign -f -s - --digest-algorithm sha256 -i VitreuxPopupOpaque.dylib "$DYLIB"
-          codesign -dv --verbose=2 "$DYLIB" 2>&1 | head -12
-
-      - name: 用 xz -9 重新压缩
-        run: |
-          DEB=$(ls packages/*.deb | head -1)
-          # --root-owner-group：包内文件记成 root:root，而不是 runner:staff
-          dpkg-deb --root-owner-group -Zxz -z9 -b .theos/_ "${DEB%.deb}-xz.deb"
-          rm -f "$DEB"
-          dpkg-deb -c "${DEB%.deb}-xz.deb"
+          set -euo pipefail
+          # 不装 ldid/dpkg：theos 用系统 codesign ad-hoc 签名；
+          # pack-deb.sh 做 SHA256 重签（identifier 回归本名）并以 xz -9 组装 deb
+          make clean FINALPACKAGE=1 TARGET_CODESIGN=codesign "TARGET_CODESIGN_FLAGS=-f -s -"
+          make all FINALPACKAGE=1 TARGET_CODESIGN=codesign "TARGET_CODESIGN_FLAGS=-f -s -"
+          make stage FINALPACKAGE=1 TARGET_CODESIGN=codesign "TARGET_CODESIGN_FLAGS=-f -s -"
+          sh scripts/pack-deb.sh
           ls -la packages/
 
       - name: 取出产物
