@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = VitreuxPopupOpaque
 
 VitreuxPopupOpaque_FILES = VitreuxPopupOpaque.m
-VitreuxPopupOpaque_CFLAGS = -fno-objc-arc -fno-stack-protector -Wno-deprecated-declarations -Os
+VitreuxPopupOpaque_CFLAGS = -fno-objc-arc -Wno-deprecated-declarations -Os
 VitreuxPopupOpaque_LDFLAGS = -install_name @loader_path/.jbroot/Library/MobileSubstrate/DynamicLibraries/VitreuxPopupOpaque.dylib -dead_strip -Wl,-no_data_const
 
 include $(THEOS_MAKE_PATH)/tweak.mk
