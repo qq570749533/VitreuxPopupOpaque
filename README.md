@@ -1,4 +1,16 @@
-# VitreuxPopupOpaque（锁屏弹窗恢复实心）
+# 锁屏弹窗恢复实心
+
+锁屏弹窗恢复实心：锁屏电源选项窗口背景恢复不透明深灰（thin arm64e / RootHide）
+
+## 基本信息
+
+- 包名：`com.sini.vitreuxpopupopaque`
+- 当前版本：`0.0.10`
+- 架构：`iphoneos-arm64e`
+- 依赖：`firmware (>= 15.0)`
+- 构建：GitHub Actions，Intel 免 brew（macos-15-intel）
+
+## 详细说明
 
 让锁屏弹出的电源选项窗口背景变回不透明的深灰色。只处理电源弹窗，不碰手电 / 相机按钮与底部电池长条；兜底扫描有限次后自动停止，不常驻轮询、不额外占用资源。
 
